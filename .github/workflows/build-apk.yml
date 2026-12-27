@@ -3,18 +3,37 @@ name: Build & Release NEXA SoundBox APK
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".gitignore"
+      - "LICENSE"
   workflow_dispatch:
+    inputs:
+      version_base:
+        description: "Optional MAJOR.MINOR prefix (e.g. 1.1). Leave blank to use build.gradle(.kts)."
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -25,51 +44,503 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Auto Increment versionCode
+      - name: Auto Increment versionCode & versionName
+        id: version
         env:
           RUN_NUM: ${{ github.run_number }}
+          VERSION_BASE: ${{ inputs.version_base }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+
           if [ -f android/app/build.gradle.kts ]; then
-            sed -i -E "s/^([[:space:]]*versionCode([[:space:]]*=[[:space:]]*|[[:space:]]+))[0-9]+/\1${RUN_NUM}/" android/app/build.gradle.kts
+            TARGET_FILE="android/app/build.gradle.kts"
           elif [ -f android/app/build.gradle ]; then
-            sed -i -E "s/^([[:space:]]*versionCode([[:space:]]*=[[:space:]]*|[[:space:]]+))[0-9]+/\1${RUN_NUM}/" android/app/build.gradle
+            TARGET_FILE="android/app/build.gradle"
+          else
+            echo "Error: android/app/build.gradle(.kts) not found!"
+            exit 1
           fi
+
+          EXISTING_TAGS="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq '.[].name')"
+          export TARGET_FILE EXISTING_TAGS
+
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          target = os.environ["TARGET_FILE"]
+          run_num_str = os.environ["RUN_NUM"].strip()
+          if not run_num_str.isdigit() or int(run_num_str) <= 0:
+              sys.exit(f"Error: Invalid github.run_number: {run_num_str!r}")
+          run_num = int(run_num_str)
+
+          override_base = os.environ.get("VERSION_BASE", "").strip()
+          if override_base and not re.fullmatch(r"\d+\.\d+", override_base):
+              sys.exit(f"Error: version_base must be MAJOR.MINOR (e.g. 1.1), got {override_base!r}")
+
+          tags = [t.strip() for t in os.environ.get("EXISTING_TAGS", "").splitlines() if t.strip()]
+
+          with open(target, "r", encoding="utf-8", newline="") as f:
+              content = f.read()
+
+          def find_default_config(text):
+              n = len(text)
+              i = 0
+              state = "normal"
+              stack = []
+              last_ident = ""
+              dc_marker = None
+              candidates = []
+
+              while i < n:
+                  ch = text[i]
+                  if state == "normal":
+                      if text[i:i+2] == "//":
+                          state = "line_comment"
+                          i += 2
+                      elif text[i:i+2] == "/*":
+                          state = "block_comment"
+                          i += 2
+                      elif text[i:i+3] == '"""':
+                          state = "tdstr"
+                          last_ident = ""
+                          i += 3
+                      elif text[i:i+3] == "'''":
+                          state = "tsstr"
+                          last_ident = ""
+                          i += 3
+                      elif ch == '"':
+                          state = "dstr"
+                          last_ident = ""
+                          i += 1
+                      elif ch == "'":
+                          state = "sstr"
+                          last_ident = ""
+                          i += 1
+                      elif ch.isalpha() or ch == "_":
+                          j = i + 1
+                          while j < n and (text[j].isalnum() or text[j] == "_"):
+                              j += 1
+                          last_ident = text[i:j]
+                          i = j
+                      elif ch.isspace():
+                          i += 1
+                      elif ch == "{":
+                          stack.append(last_ident)
+                          if (
+                              last_ident == "defaultConfig"
+                              and not any(x in ("productFlavors", "buildTypes") for x in stack[:-1])
+                              and ("android" in stack[:-1] or len(stack) == 1)
+                          ):
+                              dc_marker = len(stack)
+                              candidates.append([i + 1, None])
+                          last_ident = ""
+                          i += 1
+                      elif ch == "}":
+                          if dc_marker is not None and len(stack) == dc_marker:
+                              candidates[-1][1] = i
+                              dc_marker = None
+                          if stack:
+                              stack.pop()
+                          last_ident = ""
+                          i += 1
+                      else:
+                          last_ident = ""
+                          i += 1
+                  elif state == "line_comment":
+                      if ch == "\n":
+                          state = "normal"
+                      i += 1
+                  elif state == "block_comment":
+                      if text[i:i+2] == "*/":
+                          state = "normal"
+                          i += 2
+                      else:
+                          i += 1
+                  elif state == "tdstr":
+                      if text[i:i+3] == '"""':
+                          state = "normal"
+                          i += 3
+                      else:
+                          i += 1
+                  elif state == "tsstr":
+                      if text[i:i+3] == "'''":
+                          state = "normal"
+                          i += 3
+                      else:
+                          i += 1
+                  elif state == "dstr":
+                      if ch == "\\":
+                          i += 2
+                      elif ch == '"':
+                          state = "normal"
+                          i += 1
+                      else:
+                          i += 1
+                  elif state == "sstr":
+                      if ch == "\\":
+                          i += 2
+                      elif ch == "'":
+                          state = "normal"
+                          i += 1
+                      else:
+                          i += 1
+
+              if len(candidates) != 1 or candidates[0][1] is None:
+                  sys.exit(f"Error: Expected exactly 1 complete defaultConfig block in {target}, found {len(candidates)}")
+              return candidates[0][0], candidates[0][1]
+
+          def split_top_level_statements(dc_body):
+              n = len(dc_body)
+              masked = list(dc_body)
+              stmts = []
+              i = 0
+              state = "normal"
+              depth = 0
+              stmt_start = 0
+
+              while i < n:
+                  ch = dc_body[i]
+                  if state == "normal":
+                      if dc_body[i:i+2] == "//":
+                          state = "line_comment"
+                          masked[i] = " "
+                          masked[i + 1] = " "
+                          i += 2
+                      elif dc_body[i:i+2] == "/*":
+                          state = "block_comment"
+                          masked[i] = " "
+                          masked[i + 1] = " "
+                          i += 2
+                      elif dc_body[i:i+3] == '"""':
+                          state = "tdstr"
+                          i += 3
+                      elif dc_body[i:i+3] == "'''":
+                          state = "tsstr"
+                          i += 3
+                      elif ch == '"':
+                          state = "dstr"
+                          i += 1
+                      elif ch == "'":
+                          state = "sstr"
+                          i += 1
+                      elif ch == "{":
+                          depth += 1
+                          i += 1
+                      elif ch == "}":
+                          depth -= 1
+                          i += 1
+                      elif (ch == "\n" or ch == ";") and depth == 0:
+                          stmts.append((stmt_start, i))
+                          stmt_start = i + 1
+                          i += 1
+                      else:
+                          i += 1
+                  elif state == "line_comment":
+                      if ch == "\n":
+                          state = "normal"
+                          if depth == 0:
+                              stmts.append((stmt_start, i))
+                              stmt_start = i + 1
+                      else:
+                          masked[i] = " "
+                      i += 1
+                  elif state == "block_comment":
+                      if dc_body[i:i+2] == "*/":
+                          masked[i] = " "
+                          masked[i + 1] = " "
+                          state = "normal"
+                          i += 2
+                      else:
+                          if ch != "\n":
+                              masked[i] = " "
+                          i += 1
+                  elif state == "tdstr":
+                      if dc_body[i:i+3] == '"""':
+                          state = "normal"
+                          i += 3
+                      else:
+                          i += 1
+                  elif state == "tsstr":
+                      if dc_body[i:i+3] == "'''":
+                          state = "normal"
+                          i += 3
+                      else:
+                          i += 1
+                  elif state == "dstr":
+                      if ch == "\\":
+                          i += 2
+                      elif ch == '"':
+                          state = "normal"
+                          i += 1
+                      else:
+                          i += 1
+                  elif state == "sstr":
+                      if ch == "\\":
+                          i += 2
+                      elif ch == "'":
+                          state = "normal"
+                          i += 1
+                      else:
+                          i += 1
+
+              stmts.append((stmt_start, n))
+              return "".join(masked), stmts
+
+          re_vc = re.compile(
+              r"^[ \t\r\n]*(versionCode)(?:[ \t]*\(([^)]*?)\)|[ \t]*=[ \t]*(.+?)|[ \t]+(.+?))[ \t\r\n]*$",
+              re.DOTALL,
+          )
+          re_vn = re.compile(
+              r"^[ \t\r\n]*(versionName)(?:[ \t]*\((.*)\)|[ \t]*=[ \t]*(.+?)|[ \t]+(.+?))[ \t\r\n]*$",
+              re.DOTALL,
+          )
+          re_quoted = re.compile(r'^("([^"]*)"|\'([^\']*)\')$')
+
+          def parse_versions(text):
+              dc_start, dc_end = find_default_config(text)
+              dc_body = text[dc_start:dc_end]
+              masked, stmts = split_top_level_statements(dc_body)
+              vc_hits = []
+              vn_hits = []
+
+              for s, e in stmts:
+                  seg = masked[s:e]
+                  m_vc = re_vc.match(seg)
+                  if m_vc:
+                      grp = next(g for g in (2, 3, 4) if m_vc.group(g) is not None)
+                      raw_val = m_vc.group(grp)
+                      val = raw_val.strip()
+                      if "\n" in val or not re.fullmatch(r"\d+", val):
+                          sys.exit(f"Error: Non-literal versionCode expression in defaultConfig: {dc_body[s:e].strip()!r}")
+                      abs_s = dc_start + s + m_vc.start(grp) + (len(raw_val) - len(raw_val.lstrip()))
+                      abs_e = abs_s + len(val)
+                      vc_hits.append((abs_s, abs_e, int(val)))
+                      continue
+
+                  m_vn = re_vn.match(seg)
+                  if m_vn:
+                      grp = next(g for g in (2, 3, 4) if m_vn.group(g) is not None)
+                      raw_val = m_vn.group(grp)
+                      val = raw_val.strip()
+                      mq = re_quoted.fullmatch(val)
+                      if "\n" in val or not mq:
+                          sys.exit(f"Error: Invalid or non-literal versionName expression in defaultConfig: {dc_body[s:e].strip()!r}")
+                      quote = val[0]
+                      inner = mq.group(2) if quote == '"' else mq.group(3)
+                      abs_s = dc_start + s + m_vn.start(grp) + (len(raw_val) - len(raw_val.lstrip()))
+                      abs_e = abs_s + len(val)
+                      vn_hits.append((abs_s, abs_e, quote, inner))
+
+              if len(vc_hits) != 1:
+                  sys.exit(f"Error: Expected exactly 1 versionCode in defaultConfig, found {len(vc_hits)}")
+              if len(vn_hits) != 1:
+                  sys.exit(f"Error: Expected exactly 1 versionName in defaultConfig, found {len(vn_hits)}")
+              return vc_hits[0], vn_hits[0]
+
+          (vc_s, vc_e, cur_vc), (vn_s, vn_e, vn_q, cur_vn) = parse_versions(content)
+
+          if run_num < cur_vc:
+              sys.exit(f"Error: versionCode downgrade blocked! github.run_number ({run_num}) < current versionCode ({cur_vc}).")
+
+          if override_base:
+              base = override_base
+          else:
+              m_base = re.fullmatch(r"(\d+)\.(\d+)(?:\.\d+)?", cur_vn)
+              if not m_base:
+                  sys.exit(f"Error: Cannot extract MAJOR.MINOR prefix from versionName={cur_vn!r}. Pass version_base input.")
+              base = f"{m_base.group(1)}.{m_base.group(2)}"
+
+          new_vn = f"{base}.{run_num}"
+          new_tag = f"v{new_vn}"
+
+          if new_tag in tags:
+              sys.exit(f"Error: Release tag {new_tag} already exists!")
+
+          major, minor = base.split(".")
+          existing_patches = [
+              int(mt.group(1))
+              for t in tags
+              for mt in [re.fullmatch(rf"v{re.escape(major)}\.{re.escape(minor)}\.(\d+)", t)]
+              if mt
+          ]
+          if existing_patches and run_num <= max(existing_patches):
+              sys.exit(
+                  f"Error: Version downgrade/repeat blocked! run_number ({run_num}) <= highest existing {major}.{minor}.x tag patch ({max(existing_patches)})."
+              )
+
+          edits = sorted(
+              [
+                  (vc_s, vc_e, str(run_num)),
+                  (vn_s, vn_e, f"{vn_q}{new_vn}{vn_q}"),
+              ],
+              key=lambda item: item[0],
+              reverse=True,
+          )
+          updated = content
+          for s, e, repl in edits:
+              updated = updated[:s] + repl + updated[e:]
+
+          with open(target, "w", encoding="utf-8", newline="") as f:
+              f.write(updated)
+
+          with open(target, "r", encoding="utf-8", newline="") as f:
+              check_text = f.read()
+          (_, _, check_vc), (_, _, check_q, check_vn) = parse_versions(check_text)
+          if check_vc != run_num or check_vn != new_vn or check_q != vn_q:
+              sys.exit(f"Error: Verification after update failed! Got versionCode={check_vc}, versionName={check_vn!r}")
+
+          print(f"Updated {target}: versionCode={cur_vc} -> {check_vc}, versionName={cur_vn!r} -> {check_vn!r}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_code={check_vc}\n")
+              out.write(f"version_name={check_vn}\n")
+              out.write(f"tag_name={new_tag}\n")
+          PY
 
       - name: Build Release APK
         working-directory: android
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleRelease
-          else
-            gradle assembleRelease
+          set -euo pipefail
+          if [ ! -f ./gradlew ]; then
+            echo "Error: android/gradlew not found! Commit Gradle wrapper or pin gradle-version in setup-gradle."
+            exit 1
+          fi
+          sed -i 's/\r$//' ./gradlew
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Sign & Verify Release APK
+        id: sign_app
+        env:
+          EXPECTED_VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          EXPECTED_VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          for VAR in SIGNING_KEY ALIAS KEY_STORE_PASSWORD KEY_PASSWORD; do
+            TRIMMED="$(printf '%s' "${!VAR:-}" | tr -d '[:space:]')"
+            if [ -z "$TRIMMED" ]; then
+              echo "Error: Secret $VAR is missing, empty, or whitespace-only!"
+              exit 1
+            fi
+          done
+
+          CLEAN_ALIAS="$(python3 - <<'PY'
+          import os, sys
+          v = os.environ["ALIAS"].strip()
+          if not v or "\n" in v or "\r" in v:
+              sys.exit("Error: Secret ALIAS is empty or contains embedded newlines!")
+          print(v, end="")
+          PY
+          )"
+
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR/build-tools" ]; then
+            echo "Error: build-tools directory not found at $SDK_DIR/build-tools!"
+            exit 1
           fi
 
-      - name: Install Build Tools 29.0.3
-        run: |
-          SDKMGR="$(command -v sdkmanager || echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager")"
-          (yes || true) | "$SDKMGR" --licenses > /dev/null || true
-          "$SDKMGR" "build-tools;29.0.3"
+          BUILD_TOOLS_DIR=""
+          while IFS= read -r dir; do
+            base="$(basename "$dir")"
+            if [[ "$base" =~ ^[0-9]+(\.[0-9]+)*$ ]] \
+              && [ -x "$dir/zipalign" ] \
+              && [ -x "$dir/apksigner" ] \
+              && [ -x "$dir/aapt2" ]; then
+              BUILD_TOOLS_DIR="$dir"
+            fi
+          done < <(find "$SDK_DIR/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V)
 
-      - name: Sign Release APK
-        id: sign_app
-        uses: r0adkll/sign-android-release@v1
-        with:
-          releaseDirectory: android/app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
+          if [ -z "$BUILD_TOOLS_DIR" ]; then
+            echo "Error: No complete stable build-tools dir (zipalign, apksigner, aapt2) found in $SDK_DIR/build-tools!"
+            ls -la "$SDK_DIR/build-tools"
+            exit 1
+          fi
+          echo "Using build-tools: $BUILD_TOOLS_DIR"
+
+          if [ ! -d android/app/build/outputs/apk ]; then
+            echo "Error: android/app/build/outputs/apk directory not found!"
+            exit 1
+          fi
+
+          mapfile -t APKS < <(find android/app/build/outputs/apk -type f -path '*/release/*.apk' ! -name '*-androidTest*.apk' | sort)
+          if [ "${#APKS[@]}" -eq 0 ]; then
+            echo "Error: Release APK not found!"
+            exit 1
+          elif [ "${#APKS[@]}" -gt 1 ]; then
+            echo "Error: Multiple release APKs found (${#APKS[@]}):"
+            printf '  %s\n' "${APKS[@]}"
+            exit 1
+          fi
+          UNSIGNED_APK="${APKS[0]}"
+
+          KEYSTORE_PATH="$RUNNER_TEMP/nexa-release.jks"
+          ALIGNED_APK="$RUNNER_TEMP/nexa-aligned.apk"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          SIGNED_APK="$GITHUB_WORKSPACE/dist/NEXA-SoundBox-v${EXPECTED_VERSION_NAME}.apk"
+          trap 'rm -f "$KEYSTORE_PATH" "$ALIGNED_APK"' EXIT
+
+          printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "Error: Decoded keystore file is empty (0 bytes)!"
+            exit 1
+          fi
+
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$CLEAN_ALIAS" \
+            --ks-pass "env:KEY_STORE_PASSWORD" \
+            --key-pass "env:KEY_PASSWORD" \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+          "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$SIGNED_APK"
+
+          AAPT2="$BUILD_TOOLS_DIR/aapt2"
+          export AAPT2 SIGNED_APK
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+
+          out = subprocess.check_output(
+              [os.environ["AAPT2"], "dump", "badging", os.environ["SIGNED_APK"]],
+              text=True,
+          )
+          pkg_lines = [line for line in out.splitlines() if line.startswith("package: ")]
+          if len(pkg_lines) != 1:
+              sys.exit(f"Error: Expected 1 package line from aapt2, got {len(pkg_lines)}")
+          line = pkg_lines[0]
+          m_vc = re.search(r"\bversionCode='([^']*)'", line)
+          m_vn = re.search(r"\bversionName='([^']*)'", line)
+          if not m_vc or not m_vn:
+              sys.exit(f"Error: Could not parse versionCode/versionName from: {line}")
+
+          actual_vc, actual_vn = m_vc.group(1), m_vn.group(1)
+          exp_vc, exp_vn = os.environ["EXPECTED_VERSION_CODE"], os.environ["EXPECTED_VERSION_NAME"]
+          print(f"APK verified: versionCode={actual_vc}, versionName={actual_vn}")
+          if actual_vc != exp_vc or actual_vn != exp_vn:
+              sys.exit(f"Error: APK version mismatch! Expected ({exp_vc}, {exp_vn}), got ({actual_vc}, {actual_vn})")
+          PY
+
+          echo "signed_apk=$SIGNED_APK" >> "$GITHUB_OUTPUT"
 
       - name: Upload Signed APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: nexa-soundbox-signed-apk
-          path: ${{ steps.sign_app.outputs.signedReleaseFile }}
+          path: ${{ steps.sign_app.outputs.signed_apk }}
+          if-no-files-found: error
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: NEXA SoundBox v1.0.${{ github.run_number }}
-          files: ${{ steps.sign_app.outputs.signedReleaseFile }}
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: NEXA SoundBox ${{ steps.version.outputs.tag_name }}
+          files: ${{ steps.sign_app.outputs.signed_apk }}
+          fail_on_unmatched_files: true
