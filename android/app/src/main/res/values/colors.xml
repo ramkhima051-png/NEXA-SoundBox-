@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nexa_navy">#0D2C59</color>
+    <color name="nexa_royal">#00529B</color>
+    <color name="nexa_cyan">#00A8E8</color>
+    <color name="nexa_gold">#EAB63E</color>
+    <color name="nexa_white">#F2F6FA</color>
+    <color name="nexa_card_bg">#143B73</color>
+    <color name="nexa_muted">#B9CEE6</color>
+</resources>
