@@ -19,25 +19,40 @@ jobs:
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
+          java-version: "17"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
       - name: Auto Increment versionCode
-        working-directory: ./android/app
+        env:
+          RUN_NUM: ${{ github.run_number }}
         run: |
-          sed -i "s/versionCode = [0-9]*/versionCode = ${{ github.run_number }}/g" build.gradle.kts
-          sed -i "s/versionName = \".*\"/versionName = \"1.0.${{ github.run_number }}\"/g" build.gradle.kts
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i -E "s/^([[:space:]]*versionCode([[:space:]]*=[[:space:]]*|[[:space:]]+))[0-9]+/\1${RUN_NUM}/" android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i -E "s/^([[:space:]]*versionCode([[:space:]]*=[[:space:]]*|[[:space:]]+))[0-9]+/\1${RUN_NUM}/" android/app/build.gradle
+          fi
 
       - name: Build Release APK
-        working-directory: ./android
-        run: gradle assembleRelease
+        working-directory: android
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleRelease
+          else
+            gradle assembleRelease
+          fi
+
+      - name: Install Build Tools 29.0.3
+        run: |
+          SDKMGR="$(command -v sdkmanager || echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager")"
+          (yes || true) | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "build-tools;29.0.3"
 
       - name: Sign Release APK
+        id: sign_app
         uses: r0adkll/sign-android-release@v1
         with:
           releaseDirectory: android/app/build/outputs/apk/release
@@ -45,11 +60,16 @@ jobs:
           alias: ${{ secrets.ALIAS }}
           keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
-          buildToolsVersion: '34.0.0'
+
+      - name: Upload Signed APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexa-soundbox-signed-apk
+          path: ${{ steps.sign_app.outputs.signedReleaseFile }}
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: NEXA SoundBox v1.0.${{ github.run_number }}
-          files: android/app/build/outputs/apk/release/*.apk
+          files: ${{ steps.sign_app.outputs.signedReleaseFile }}
