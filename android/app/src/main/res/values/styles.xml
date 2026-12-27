@@ -1,3 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.NexaSoundBox" parent="Theme.MaterialComponents.DayNight.DarkActionBar" />
+    <style name="Theme.NexaSoundBox" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/nexa_navy</item>
+        <item name="colorPrimaryVariant">@color/nexa_royal</item>
+        <item name="colorOnPrimary">@color/nexa_white</item>
+        <item name="colorSecondary">@color/nexa_gold</item>
+        <item name="colorSecondaryVariant">@color/nexa_cyan</item>
+        <item name="colorOnSecondary">@color/nexa_navy</item>
+
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+
+        <item name="android:windowBackground">@color/nexa_navy</item>
+        <item name="android:statusBarColor">@color/nexa_navy</item>
+        <item name="android:navigationBarColor">@color/nexa_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>
