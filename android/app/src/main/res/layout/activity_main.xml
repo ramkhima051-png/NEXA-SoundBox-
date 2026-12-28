@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_nexa_gradient"
+    android:fitsSystemWindows="true">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@+id/appBarLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        app:elevation="0dp">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/topDashboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/nexa_pad_screen"
+            android:paddingTop="@dimen/nexa_pad_top"
+            android:paddingEnd="@dimen/nexa_pad_screen"
+            app:layout_scrollFlags="scroll">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/headerBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <ImageView
+                    android:id="@+id/ivAppLogo"
+                    android:layout_width="@dimen/nexa_logo_size"
+                    android:layout_height="@dimen/nexa_logo_size"
+                    android:background="@drawable/bg_gold_pill"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:padding="@dimen/nexa_gap_md"
+                    android:scaleType="fitCenter"
+                    android:src="@android:drawable/ic_lock_silent_mode_off"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:tint="@color/nexa_navy" />
+
+                <TextView
+                    android:id="@+id/tvAppTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/nexa_gap_md"
+                    android:layout_marginEnd="@dimen/nexa_gap_md"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/app_name"
+                    android:textColor="@color/nexa_white"
+                    android:textSize="@dimen/nexa_title_size"
+                    android:textStyle="bold"
+                    app:layout_constraintBottom_toTopOf="@id/tvVerifyMode"
+                    app:layout_constraintEnd_toStartOf="@id/switchVoiceLive"
+                    app:layout_constraintStart_toEndOf="@id/ivAppLogo"
+                    app:layout_constraintTop_toTopOf="@id/ivAppLogo"
+                    app:layout_constraintVertical_chainStyle="packed" />
+
+                <TextView
+                    android:id="@+id/tvVerifyMode"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/nexa_gap_sm"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="@string/verify_mode_label"
+                    android:textColor="@color/nexa_gold"
+                    android:textSize="@dimen/nexa_caption_size"
+                    app:layout_constraintBottom_toBottomOf="@id/ivAppLogo"
+                    app:layout_constraintEnd_toEndOf="@id/tvAppTitle"
+                    app:layout_constraintStart_toStartOf="@id/tvAppTitle"
+                    app:layout_constraintTop_toBottomOf="@id/tvAppTitle" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchVoiceLive"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:minHeight="@dimen/nexa_touch_min"
+                    android:text="@string/live_label"
+                    android:textColor="@color/nexa_white"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:switchPadding="@dimen/nexa_gap_sm"
+                    app:thumbTint="@color/selector_switch_thumb"
+                    app:trackTint="@color/selector_switch_track" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSoundBox"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/nexa_gap_lg"
+                app:cardBackgroundColor="@color/nexa_card_bg"
+                app:cardCornerRadius="@dimen/nexa_radius_xl"
+                app:cardElevation="@dimen/nexa_card_elev_main"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/headerBar"
+                app:strokeColor="@color/nexa_gold"
+                app:strokeWidth="@dimen/nexa_stroke_main">
+
+                <LinearLayout
+                    android:id="@+id/soundBoxContent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="@dimen/nexa_card_pad">
+
+                    <TextView
+                        android:id="@+id/tvLiveBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_gold_pill"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:paddingStart="@dimen/nexa_pill_pad_h"
+                        android:paddingTop="@dimen/nexa_pill_pad_v"
+                        android:paddingEnd="@dimen/nexa_pill_pad_h"
+                        android:paddingBottom="@dimen/nexa_pill_pad_v"
+                        android:text="@string/voice_active_badge"
+                        android:textColor="@color/nexa_navy"
+                        android:textSize="@dimen/nexa_caption_size"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvLastAmount"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/nexa_touch_min"
+                        android:layout_marginTop="@dimen/nexa_gap_md"
+                        android:accessibilityLiveRegion="polite"
+                        android:fontFeatureSettings="tnum"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/zero_rupees"
+                        android:textColor="@color/nexa_gold"
+                        android:textSize="@dimen/nexa_amount_size"
+                        android:textStyle="bold"
+                        app:autoSizeMaxTextSize="@dimen/nexa_amount_size"
+                        app:autoSizeMinTextSize="@dimen/nexa_amount_min_size"
+                        app:autoSizeStepGranularity="2sp"
+                        app:autoSizeTextType="uniform" />
+
+                    <TextView
+                        android:id="@+id/tvLastStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/nexa_gap_sm"
+                        android:accessibilityLiveRegion="polite"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="1.2"
+                        android:maxLines="2"
+                        android:minLines="2"
+                        android:text="@string/waiting_payment_status"
+                        android:textColor="@color/nexa_white"
+                        android:textSize="@dimen/nexa_body_size" />
+
+                    <com.google.android.material.button.MaterialButtonToggleGroup
+                        android:id="@+id/toggleLangGroup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/nexa_gap_lg"
+                        app:checkedButton="@id/btnLangHi"
+                        app:selectionRequired="true"
+                        app:singleSelection="true">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnLangHi"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checkable="true"
+                            android:minHeight="@dimen/nexa_touch_min"
+                            android:text="@string/lang_hi"
+                            android:textAllCaps="false"
+                            android:textColor="@color/selector_lang_text"
+                            app:backgroundTint="@color/selector_lang_bg"
+                            app:strokeColor="@color/nexa_cyan" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnLangEn"
+                            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:checkable="true"
+                            android:minHeight="@dimen/nexa_touch_min"
+                            android:text="@string/lang_en"
+                            android:textAllCaps="false"
+                            android:textColor="@color/selector_lang_text"
+                            app:backgroundTint="@color/selector_lang_bg"
+                            app:strokeColor="@color/nexa_cyan" />
+                    </com.google.android.material.button.MaterialButtonToggleGroup>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardSummary"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/nexa_gap_md"
+                app:cardBackgroundColor="@color/nexa_navy"
+                app:cardCornerRadius="@dimen/nexa_radius_md"
+                app:cardElevation="@dimen/nexa_card_elev_sub"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/cardSoundBox"
+                app:strokeColor="@color/nexa_cyan"
+                app:strokeWidth="@dimen/nexa_stroke_sub">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/summaryRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/nexa_pad_card">
+
+                    <TextView
+                        android:id="@+id/tvTodayLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/nexa_gap_sm"
+                        android:ellipsize="end"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/today_total_label"
+                        android:textColor="@color/nexa_muted"
+                        android:textSize="@dimen/nexa_caption_size"
+                        app:layout_constraintBottom_toTopOf="@id/tvTodayTotal"
+                        app:layout_constraintEnd_toStartOf="@id/btnNotificationAccess"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintVertical_chainStyle="packed" />
+
+                    <TextView
+                        android:id="@+id/tvTodayTotal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/nexa_gap_sm"
+                        android:layout_marginEnd="@dimen/nexa_gap_sm"
+                        android:ellipsize="end"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/zero_rupees"
+                        android:textColor="@color/nexa_white"
+                        android:textSize="@dimen/nexa_total_size"
+                        android:textStyle="bold"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toStartOf="@id/btnNotificationAccess"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/tvTodayLabel" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnNotificationAccess"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:minHeight="@dimen/nexa_touch_min"
+                        android:text="@string/set_listener_button"
+                        android:textAllCaps="false"
+                        android:textColor="@color/nexa_navy"
+                        app:backgroundTint="@color/nexa_gold"
+                        app:cornerRadius="@dimen/nexa_radius_sm"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/historyHeader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="@dimen/nexa_pad_screen"
+            android:paddingTop="@dimen/nexa_gap_lg"
+            android:paddingEnd="@dimen/nexa_pad_screen"
+            android:paddingBottom="@dimen/nexa_gap_sm">
+
+            <TextView
+                android:id="@+id/tvHistoryTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/nexa_gap_sm"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/recent_payments_title"
+                android:textColor="@color/nexa_white"
+                android:textSize="@dimen/nexa_section_size"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@id/btnClearHistory"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnClearHistory"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="@dimen/nexa_touch_min"
+                android:paddingStart="@dimen/nexa_gap_md"
+                android:paddingEnd="@dimen/nexa_gap_md"
+                android:text="@string/clear_history_button"
+                android:textAllCaps="false"
+                android:textColor="@color/nexa_gold"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <ViewSwitcher
+        android:id="@+id/historySwitcher"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <TextView
+            android:id="@+id/tvEmptyPayments"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.2"
+            android:minHeight="@dimen/nexa_history_min_height"
+            android:paddingStart="@dimen/nexa_pad_screen"
+            android:paddingTop="@dimen/nexa_pad_card"
+            android:paddingEnd="@dimen/nexa_pad_screen"
+            android:paddingBottom="@dimen/nexa_pad_bottom"
+            android:text="@string/empty_payments_message"
+            android:textColor="@color/nexa_muted"
+            android:textSize="@dimen/nexa_body_size" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvPayments"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="@dimen/nexa_pad_screen"
+            android:paddingEnd="@dimen/nexa_pad_screen"
+            android:paddingBottom="@dimen/nexa_pad_bottom"
+            android:scrollbars="vertical"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+    </ViewSwitcher>
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
