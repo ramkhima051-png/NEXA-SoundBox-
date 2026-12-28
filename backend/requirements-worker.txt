@@ -1,0 +1,10 @@
+# Target runtime: Python 3.11 (test explicitly before moving to 3.12+)
+# Service: Async FCM Outbox Worker (worker.py)
+
+asyncpg>=0.29.0,<1.0.0
+httpx>=0.27.0,<1.0.0
+google-auth[requests]>=2.30.0,<3.0.0
+
+# Kept explicitly above 2.32.2 as a security/bug-fix floor so older
+# vulnerable requests builds are not resolved via google-auth[requests].
+requests>=2.32.2,<3.0.0
