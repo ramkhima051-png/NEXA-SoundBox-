@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:alpha="0.35" android:color="@color/nexa_muted" />
+    <item android:state_checked="true" android:alpha="0.65" android:color="@color/nexa_cyan" />
+    <item android:alpha="0.35" android:color="@color/nexa_muted" />
+</selector>
