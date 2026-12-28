@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/cardPaymentItem"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clickable="true"
+    android:focusable="true"
+    android:minHeight="@dimen/nexa_touch_min"
+    app:cardBackgroundColor="@color/nexa_card_bg"
+    app:cardCornerRadius="@dimen/nexa_radius_sm"
+    app:cardElevation="@dimen/nexa_card_elev_sub"
+    app:rippleColor="@color/nexa_cyan"
+    app:strokeColor="@color/nexa_royal"
+    app:strokeWidth="@dimen/nexa_stroke_sub">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/paymentItemRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/nexa_gap_md"
+        android:paddingTop="@dimen/nexa_gap_sm"
+        android:paddingEnd="@dimen/nexa_gap_sm"
+        android:paddingBottom="@dimen/nexa_gap_sm">
+
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guideAmountStart"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.56" />
+
+        <TextView
+            android:id="@+id/tvPaymentSender"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/nexa_gap_sm"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textAlignment="viewStart"
+            android:textColor="@color/nexa_white"
+            android:textSize="@dimen/nexa_section_size"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toTopOf="@id/tvPaymentMeta"
+            app:layout_constraintEnd_toStartOf="@id/tvPaymentAmount"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintVertical_chainStyle="packed"
+            tools:text="PhonePe UPI" />
+
+        <TextView
+            android:id="@+id/tvPaymentMeta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/nexa_gap_sm"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textAlignment="viewStart"
+            android:textColor="@color/nexa_muted"
+            android:textSize="@dimen/nexa_caption_size"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/tvPaymentStatusBadge"
+            app:layout_constraintHorizontal_bias="0"
+            app:layout_constraintHorizontal_chainStyle="packed"
+            app:layout_constraintStart_toStartOf="@id/tvPaymentSender"
+            app:layout_constraintTop_toBottomOf="@id/tvPaymentSender"
+            tools:text="06:51 AM" />
+
+        <TextView
+            android:id="@+id/tvPaymentStatusBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/nexa_gap_sm"
+            android:layout_marginEnd="@dimen/nexa_gap_sm"
+            android:background="@drawable/bg_gold_pill"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingStart="@dimen/nexa_gap_sm"
+            android:paddingTop="2dp"
+            android:paddingEnd="@dimen/nexa_gap_sm"
+            android:paddingBottom="2dp"
+            android:textColor="@color/nexa_navy"
+            android:textSize="@dimen/nexa_caption_size"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@id/tvPaymentMeta"
+            app:layout_constraintEnd_toStartOf="@id/tvPaymentAmount"
+            app:layout_constraintStart_toEndOf="@id/tvPaymentMeta"
+            app:layout_constraintTop_toTopOf="@id/tvPaymentMeta"
+            tools:text="Verified" />
+
+        <TextView
+            android:id="@+id/tvPaymentAmount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/nexa_gap_sm"
+            android:ellipsize="end"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/nexa_gold"
+            android:textSize="@dimen/nexa_title_size"
+            android:textStyle="bold"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/btnReplayPayment"
+            app:layout_constraintHorizontal_bias="1"
+            app:layout_constraintStart_toEndOf="@id/guideAmountStart"
+            app:layout_constraintTop_toTopOf="parent"
+            tools:text="₹ 500" />
+
+        <ImageButton
+            android:id="@+id/btnReplayPayment"
+            android:layout_width="@dimen/nexa_touch_min"
+            android:layout_height="@dimen/nexa_touch_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:padding="@dimen/nexa_gap_md"
+            android:scaleType="fitCenter"
+            android:src="@android:drawable/ic_lock_silent_mode_off"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="@color/nexa_gold"
+            tools:ignore="ContentDescription" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</com.google.android.material.card.MaterialCardView>
