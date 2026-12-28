@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">NEXA SoundBox</string>
+    <string name="verify_mode_label">मोड: नोटिफिकेशन + वेरिफायर</string>
+    <string name="live_label" translatable="false">LIVE</string>
+    <string name="voice_active_badge">● आवाज़ अलर्ट चालू</string>
+    <string name="zero_rupees">₹ 0</string>
+    <string name="waiting_payment_status">पेमेंट का इंतज़ार — कोई फ़र्ज़ी अलर्ट नहीं</string>
+    <string name="lang_hi">हिंदी</string>
+    <string name="lang_en" translatable="false">English</string>
+    <string name="today_total_label">आज की कुल कमाई</string>
+    <string name="set_listener_button">Listener सेट करें</string>
+    <string name="recent_payments_title">हाल के पेमेंट्स</string>
+    <string name="clear_history_button">साफ़ करें</string>
+    <string name="empty_payments_message">अभी कोई पेमेंट दर्ज नहीं है</string>
+</resources>
