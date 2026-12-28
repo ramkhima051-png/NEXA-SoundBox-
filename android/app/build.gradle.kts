@@ -1,3 +1,6 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,14 +14,55 @@ android {
         applicationId = "com.nexa.soundbox"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.1"
+        versionCode = 2
+        versionName = "1.0.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resourceConfigurations += listOf("en", "hi")
+
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        val storePath = System.getenv("NEXA_KEYSTORE_PATH")
+            ?: (project.findProperty("NEXA_KEYSTORE_PATH") as? String)
+        val storeFileObj = storePath?.takeIf { it.isNotBlank() }?.let { file(it) }
+        if (storeFileObj != null && storeFileObj.exists()) {
+            create("release") {
+                storeFile = storeFileObj
+                storePassword = System.getenv("NEXA_KEYSTORE_PASSWORD")
+                    ?: (project.findProperty("NEXA_KEYSTORE_PASSWORD") as? String).orEmpty()
+                keyAlias = System.getenv("NEXA_KEY_ALIAS")
+                    ?: (project.findProperty("NEXA_KEY_ALIAS") as? String).orEmpty()
+                keyPassword = System.getenv("NEXA_KEY_PASSWORD")
+                    ?: (project.findProperty("NEXA_KEY_PASSWORD") as? String).orEmpty()
+            }
+        }
     }
 
     buildTypes {
-        release {
+        debug {
+            versionNameSuffix = "-debug"
             isMinifyEnabled = false
         }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            val defaultProguard = getDefaultProguardFile("proguard-android-optimize.txt")
+            val customProguard = file("proguard-rules.pro")
+            if (customProguard.exists()) {
+                proguardFiles(defaultProguard, customProguard)
+            } else {
+                proguardFiles(defaultProguard)
+            }
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -26,8 +70,26 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    lint {
+        abortOnError = false
+        checkReleaseBuilds = true
+        warningsAsErrors = false
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*"
+            )
+        }
+    }
+}
+
+tasks.withType<KotlinCompile>().configureEach {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
@@ -35,4 +97,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.coordinatorlayout:coordinatorlayout:1.2.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
