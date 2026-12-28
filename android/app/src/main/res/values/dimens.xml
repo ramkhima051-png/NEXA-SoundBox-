@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="nexa_pad_screen">20dp</dimen>
+    <dimen name="nexa_pad_top">24dp</dimen>
+    <dimen name="nexa_pad_bottom">16dp</dimen>
+    <dimen name="nexa_pad_card">16dp</dimen>
+    <dimen name="nexa_card_pad">22dp</dimen>
+    <dimen name="nexa_logo_size">48dp</dimen>
+    <dimen name="nexa_touch_min">48dp</dimen>
+    <dimen name="nexa_history_min_height">140dp</dimen>
+    <dimen name="nexa_pill_pad_h">16dp</dimen>
+    <dimen name="nexa_pill_pad_v">6dp</dimen>
+    <dimen name="nexa_stroke_main">2dp</dimen>
+    <dimen name="nexa_stroke_sub">1dp</dimen>
+    <dimen name="nexa_card_elev_main">2dp</dimen>
+    <dimen name="nexa_card_elev_sub">0dp</dimen>
+    <dimen name="nexa_gap_sm">6dp</dimen>
+    <dimen name="nexa_gap_md">12dp</dimen>
+    <dimen name="nexa_gap_lg">16dp</dimen>
+    <dimen name="nexa_radius_sm">14dp</dimen>
+    <dimen name="nexa_radius_md">18dp</dimen>
+    <dimen name="nexa_radius_xl">24dp</dimen>
+    <dimen name="nexa_caption_size">12sp</dimen>
+    <dimen name="nexa_body_size">14sp</dimen>
+    <dimen name="nexa_section_size">15sp</dimen>
+    <dimen name="nexa_title_size">20sp</dimen>
+    <dimen name="nexa_total_size">22sp</dimen>
+    <dimen name="nexa_amount_min_size">24sp</dimen>
+    <dimen name="nexa_amount_size">44sp</dimen>
+</resources>
