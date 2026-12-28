@@ -1,0 +1,11 @@
+# Target runtime: Python 3.11 (test explicitly before moving to 3.12+)
+# Job: Optional Alembic migrations (NOT needed if you run backend/schema.sql directly with psql)
+#
+# Debian/Ubuntu Docker build deps required for psycopg2:
+#   apt-get install -y --no-install-recommends libpq-dev gcc python3-dev
+# For reproducible production builds, pin exact SHA-256 hashes with:
+#   pip-compile --generate-hashes --output-file=requirements-migrations.lock requirements-migrations.txt
+
+alembic>=1.13.0,<2.0.0
+sqlalchemy>=2.0.0,<3.0.0
+psycopg2>=2.9.9,<3.0.0
