@@ -3,8 +3,6 @@ package com.nexa.soundbox
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -21,20 +19,20 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.widget.TextView
 import android.widget.Toast
-import android.widget.ViewSwitcher
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.switchmaterial.SwitchMaterial
-import java.util.Calendar
+import com.nexa.soundbox.core.PaymentEvent
+import com.nexa.soundbox.ui.NexaSoundBoxApp
+import com.nexa.soundbox.ui.VoiceSettings
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -45,42 +43,37 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         private const val REQ_POST_NOTIFICATIONS = 1001
         private const val POST_NOTIFICATIONS_PERMISSION = "android.permission.POST_NOTIFICATIONS"
-        private const val TEST_SPEECH_HI = "नेक्सा साउंड बॉक्स पर 100 रुपये प्राप्त हुए"
-        private const val TEST_SPEECH_EN = "Received 100 rupees on Nexa Sound Box"
+        private const val PREFS_UI = "nexa_ui_prefs"
+        private const val KEY_UPI_ID = "merchant_upi_id"
+        private const val KEY_MERCHANT_NAME = "merchant_name"
+        private const val KEY_VOICE_LANG_LABEL = "voice_lang_label"
+        private const val KEY_VOICE_SPEED = "voice_speed"
+        private const val KEY_VOICE_PITCH = "voice_pitch"
+        private const val KEY_QUIET_HOURS = "quiet_hours_enabled"
     }
 
-    private lateinit var tvVerifyMode: TextView
-    private lateinit var switchVoiceLive: SwitchMaterial
-    private lateinit var cardSoundBox: MaterialCardView
-    private lateinit var tvLiveBadge: TextView
-    private lateinit var tvLastAmount: TextView
-    private lateinit var tvLastStatus: TextView
-    private lateinit var toggleLangGroup: MaterialButtonToggleGroup
-    private lateinit var tvTodayLabel: TextView
-    private lateinit var tvTodayTotal: TextView
-    private lateinit var btnNotificationAccess: MaterialButton
-    private lateinit var tvHistoryTitle: TextView
-    private lateinit var btnClearHistory: MaterialButton
-    private lateinit var historySwitcher: ViewSwitcher
-    private lateinit var tvEmptyPayments: TextView
-    private lateinit var rvPayments: RecyclerView
-
-    private lateinit var paymentAdapter: PaymentAdapter
     private val ioExecutor = Executors.newSingleThreadExecutor()
-
     private var isReceiverRegistered: Boolean = false
-    private var isBindingControls: Boolean = false
-    private var latestRecord: PaymentRecord? = null
-    private var currentVoiceLive: Boolean = true
-    private var currentLang: String = "hi"
     private var activeDialog: AlertDialog? = null
 
+    // Compose UI State
+    private var uiPayments by mutableStateOf<List<PaymentEvent>>(emptyList())
+    private var uiBlockedCount by mutableIntStateOf(0)
+    private var uiListenerActive by mutableStateOf(false)
+    private var uiBatteryUnrestricted by mutableStateOf(true)
+    private var uiAlertActive by mutableStateOf(false)
+    private var uiMerchantUpiId by mutableStateOf("")
+    private var uiMerchantName by mutableStateOf("NEXA STORE")
+    private var uiVoiceSettings by mutableStateOf(VoiceSettings())
+    private var currentLangCode: String = "hi"
+
+    // Fallback TTS State
     private val ttsLock = Any()
     private var fallbackTts: TextToSpeech? = null
     private var fallbackTtsReady: Boolean = false
     private var fallbackTtsInitializing: Boolean = false
     private var activeFallbackUtteranceId: String? = null
-    private var pendingFallbackSpeech: Triple<String, String, String>? = null
+    private var pendingFallbackSpeech: Triple<String, String, VoiceSettings>? = null
     private var fallbackAudioFocusRequest: AudioFocusRequest? = null
     private var hasFallbackAudioFocus: Boolean = false
 
@@ -106,19 +99,12 @@ class MainActivity : AppCompatActivity() {
             synchronized(ttsLock) {
                 hasFallbackAudioFocus = false
                 activeFallbackUtteranceId = null
+                uiAlertActive = false
                 try {
                     fallbackTts?.stop()
                 } catch (_: Exception) {
                     // Ignore stop failures during focus loss
                 }
-            }
-        }
-    }
-
-    private val scrollToTopObserver = object : RecyclerView.AdapterDataObserver() {
-        override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
-            if (positionStart == 0 && itemCount > 0) {
-                rvPayments.scrollToPosition(0)
             }
         }
     }
@@ -136,11 +122,51 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
 
-        bindViews()
-        setupRecyclerView()
-        setupControls()
+        loadUiPrefs()
+
+        setContent {
+            NexaSoundBoxApp(
+                payments = uiPayments,
+                blockedCount = uiBlockedCount,
+                isListenerActive = uiListenerActive,
+                isBatteryUnrestricted = uiBatteryUnrestricted,
+                isAlertActive = uiAlertActive,
+                merchantUpiId = uiMerchantUpiId,
+                merchantName = uiMerchantName,
+                voiceSettings = uiVoiceSettings,
+                onMerchantChange = { upi, name ->
+                    saveMerchantPrefs(upi, name)
+                },
+                onVoiceSettingsChange = { settings ->
+                    saveVoiceSettings(settings)
+                },
+                onOpenListenerSettings = {
+                    when {
+                        !isNotificationListenerEnabled() -> handleEnableListenerClick()
+                        !isListenerServiceRunning() -> {
+                            requestListenerRebindIfPossible()
+                            openNotificationListenerSettings()
+                        }
+                        else -> openNotificationListenerSettings()
+                    }
+                },
+                onOpenBatterySettings = {
+                    if (!isIgnoringBatteryOptimizations()) {
+                        requestBatteryOptimizationExemption()
+                    } else {
+                        openAppInfoSettings()
+                    }
+                },
+                onTestVoice = { message, settings ->
+                    speakAnnouncement(
+                        hiText = message,
+                        enText = message,
+                        settings = settings
+                    )
+                }
+            )
+        }
 
         if (savedInstanceState == null) {
             requestNotificationPermissionIfNeeded()
@@ -175,107 +201,49 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         dismissActiveDialog()
-        try {
-            paymentAdapter.unregisterAdapterDataObserver(scrollToTopObserver)
-        } catch (_: Exception) {
-            // Ignore if already unregistered
-        }
         ioExecutor.shutdownNow()
         shutdownFallbackTts()
         super.onDestroy()
     }
 
-    private fun bindViews() {
-        tvVerifyMode = findViewById(R.id.tvVerifyMode)
-        switchVoiceLive = findViewById(R.id.switchVoiceLive)
-        cardSoundBox = findViewById(R.id.cardSoundBox)
-        tvLiveBadge = findViewById(R.id.tvLiveBadge)
-        tvLastAmount = findViewById(R.id.tvLastAmount)
-        tvLastStatus = findViewById(R.id.tvLastStatus)
-        toggleLangGroup = findViewById(R.id.toggleLangGroup)
-        tvTodayLabel = findViewById(R.id.tvTodayLabel)
-        tvTodayTotal = findViewById(R.id.tvTodayTotal)
-        btnNotificationAccess = findViewById(R.id.btnNotificationAccess)
-        tvHistoryTitle = findViewById(R.id.tvHistoryTitle)
-        btnClearHistory = findViewById(R.id.btnClearHistory)
-        historySwitcher = findViewById(R.id.historySwitcher)
-        tvEmptyPayments = findViewById(R.id.tvEmptyPayments)
-        rvPayments = findViewById(R.id.rvPayments)
-    }
-
-    private fun setupRecyclerView() {
-        paymentAdapter = PaymentAdapter(
-            onReplayClick = { record -> replayPayment(record) },
-            onLongClick = { record -> copyPaymentDetails(record) }
+    private fun loadUiPrefs() {
+        val prefs = getSharedPreferences(PREFS_UI, Context.MODE_PRIVATE)
+        uiMerchantUpiId = prefs.getString(KEY_UPI_ID, "").orEmpty()
+        uiMerchantName = prefs.getString(KEY_MERCHANT_NAME, "NEXA STORE").orEmpty().ifBlank { "NEXA STORE" }
+        val langLabel = prefs.getString(KEY_VOICE_LANG_LABEL, "हिंदी") ?: "हिंदी"
+        val speed = prefs.getFloat(KEY_VOICE_SPEED, 1.0f).coerceIn(0.7f, 1.5f)
+        val pitch = prefs.getFloat(KEY_VOICE_PITCH, 1.0f).coerceIn(0.7f, 1.4f)
+        val quietHours = prefs.getBoolean(KEY_QUIET_HOURS, false)
+        uiVoiceSettings = VoiceSettings(
+            language = langLabel,
+            speed = speed,
+            pitch = pitch,
+            quietHoursEnabled = quietHours
         )
-        paymentAdapter.registerAdapterDataObserver(scrollToTopObserver)
-        rvPayments.adapter = paymentAdapter
-        val gapPx = resources.getDimensionPixelSize(R.dimen.nexa_gap_sm)
-        rvPayments.addItemDecoration(PaymentSpacingDecoration(gapPx))
+        currentLangCode = if (langLabel == "English") "en" else "hi"
     }
 
-    private fun setupControls() {
-        switchVoiceLive.setOnCheckedChangeListener { _, isChecked ->
-            if (isBindingControls) return@setOnCheckedChangeListener
-            currentVoiceLive = isChecked
-            PaymentStore.setVoiceLive(applicationContext, isChecked)
-            updateAccessAndLiveUi(
-                newest = latestRecord,
-                voiceLive = currentVoiceLive,
-                lang = currentLang,
-                nowMs = System.currentTimeMillis()
-            )
-        }
-
-        toggleLangGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isBindingControls || !isChecked) return@addOnButtonCheckedListener
-            val newLang = if (checkedId == R.id.btnLangEn) "en" else "hi"
-            if (currentLang != newLang) {
-                currentLang = newLang
-                PaymentStore.setVoiceLang(applicationContext, newLang)
-                refreshDashboard()
-            }
-        }
-
-        cardSoundBox.setOnClickListener {
-            val newest = latestRecord
-            if (newest != null) {
-                replayPayment(newest)
-            } else {
-                speakAnnouncement(TEST_SPEECH_HI, TEST_SPEECH_EN, currentLang)
-            }
-        }
-
-        btnNotificationAccess.setOnClickListener {
-            when {
-                !isNotificationListenerEnabled() -> handleEnableListenerClick()
-                !isListenerServiceRunning() -> {
-                    requestListenerRebindIfPossible()
-                    openNotificationListenerSettings()
-                }
-                !isIgnoringBatteryOptimizations() -> requestBatteryOptimizationExemption()
-                else -> openNotificationListenerSettings()
-            }
-        }
-
-        btnClearHistory.setOnClickListener {
-            confirmClearHistory()
-        }
+    private fun saveMerchantPrefs(upiId: String, name: String) {
+        val cleanUpi = upiId.trim()
+        val cleanName = name.trim().ifBlank { "NEXA STORE" }
+        uiMerchantUpiId = cleanUpi
+        uiMerchantName = cleanName
+        getSharedPreferences(PREFS_UI, Context.MODE_PRIVATE).edit()
+            .putString(KEY_UPI_ID, cleanUpi)
+            .putString(KEY_MERCHANT_NAME, cleanName)
+            .apply()
     }
 
-    private fun syncControlsFromStore(voiceLive: Boolean, lang: String) {
-        isBindingControls = true
-        try {
-            if (switchVoiceLive.isChecked != voiceLive) {
-                switchVoiceLive.isChecked = voiceLive
-            }
-            val targetBtnId = if (lang == "en") R.id.btnLangEn else R.id.btnLangHi
-            if (toggleLangGroup.checkedButtonId != targetBtnId) {
-                toggleLangGroup.check(targetBtnId)
-            }
-        } finally {
-            isBindingControls = false
-        }
+    private fun saveVoiceSettings(settings: VoiceSettings) {
+        uiVoiceSettings = settings
+        currentLangCode = if (settings.language == "English") "en" else "hi"
+        getSharedPreferences(PREFS_UI, Context.MODE_PRIVATE).edit()
+            .putString(KEY_VOICE_LANG_LABEL, settings.language)
+            .putFloat(KEY_VOICE_SPEED, settings.speed)
+            .putFloat(KEY_VOICE_PITCH, settings.pitch)
+            .putBoolean(KEY_QUIET_HOURS, settings.quietHoursEnabled)
+            .apply()
+        PaymentStore.setVoiceLang(applicationContext, currentLangCode)
     }
 
     private fun refreshDashboard() {
@@ -283,15 +251,26 @@ class MainActivity : AppCompatActivity() {
         val appCtx = applicationContext
         try {
             ioExecutor.execute {
-                val nowMs = System.currentTimeMillis()
                 val records = PaymentStore.getPayments(appCtx)
-                val todayTotalPaise = calculateTodayTotalPaise(records, nowMs)
-                val voiceLive = PaymentStore.isVoiceLive(appCtx)
-                val lang = PaymentStore.getVoiceLang(appCtx)
+                val mappedEvents = records.mapIndexed { idx, rec ->
+                    PaymentEvent(
+                        id = rec.utr ?: "${rec.timestamp}_$idx",
+                        amount = rec.amountPaise / 100.0,
+                        sender = rec.sender,
+                        appSource = rec.appName,
+                        verifiedBy = if (rec.verified) "Verified" else "Notification",
+                        timestamp = rec.timestamp
+                    )
+                }
+                val listenerEnabled = isNotificationListenerEnabled()
+                val listenerRunning = listenerEnabled && isListenerServiceRunning()
+                val batteryIgnored = isIgnoringBatteryOptimizations()
 
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    applyDashboardState(records, todayTotalPaise, voiceLive, lang, nowMs)
+                    uiPayments = mappedEvents
+                    uiListenerActive = listenerEnabled && listenerRunning
+                    uiBatteryUnrestricted = batteryIgnored
                 }
             }
         } catch (_: RejectedExecutionException) {
@@ -299,184 +278,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun calculateTodayTotalPaise(records: List<PaymentRecord>, nowMs: Long): Long {
-        val today = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val year = today.get(Calendar.YEAR)
-        val dayOfYear = today.get(Calendar.DAY_OF_YEAR)
-        val itemCal = Calendar.getInstance()
-        var total = 0L
-        for (item in records) {
-            itemCal.timeInMillis = item.timestamp
-            if (itemCal.get(Calendar.YEAR) == year &&
-                itemCal.get(Calendar.DAY_OF_YEAR) == dayOfYear
-            ) {
-                total += item.amountPaise
-            }
-        }
-        return total
-    }
-
-    private fun applyDashboardState(
-        records: List<PaymentRecord>,
-        todayTotalPaise: Long,
-        voiceLive: Boolean,
-        lang: String,
-        nowMs: Long
-    ) {
-        currentVoiceLive = voiceLive
-        currentLang = lang
-        latestRecord = records.firstOrNull()
-
-        syncControlsFromStore(voiceLive, lang)
-        applyLocalizedStaticLabels(lang)
-
-        tvTodayTotal.text = PaymentVerifier.formatRupees(todayTotalPaise)
-
-        val newest = latestRecord
-        tvLastAmount.text = if (newest != null) {
-            PaymentVerifier.formatRupees(newest.amountPaise)
-        } else {
-            getString(R.string.zero_rupees)
-        }
-
-        paymentAdapter.submitRecords(records, lang, nowMs)
-
-        val targetChild = if (records.isEmpty()) 0 else 1
-        if (historySwitcher.displayedChild != targetChild) {
-            historySwitcher.displayedChild = targetChild
-        }
-
-        btnClearHistory.isEnabled = records.isNotEmpty()
-        btnClearHistory.alpha = if (records.isNotEmpty()) 1.0f else 0.4f
-
-        updateAccessAndLiveUi(newest, voiceLive, lang, nowMs)
-    }
-
-    private fun applyLocalizedStaticLabels(lang: String) {
-        val isEnglish = lang == "en"
-        tvVerifyMode.text = if (isEnglish) {
-            "Verified UPI Alerts • Fake Blocked"
-        } else {
-            getString(R.string.verify_mode_label)
-        }
-        tvTodayLabel.text = if (isEnglish) {
-            "Today's Verified Total"
-        } else {
-            getString(R.string.today_total_label)
-        }
-        tvHistoryTitle.text = if (isEnglish) {
-            "Recent Verified Payments"
-        } else {
-            getString(R.string.recent_payments_title)
-        }
-        btnClearHistory.text = if (isEnglish) {
-            "Clear"
-        } else {
-            getString(R.string.clear_history_button)
-        }
-        tvEmptyPayments.text = if (isEnglish) {
-            "No payments yet. Tap the SoundBox card above to test voice."
-        } else {
-            "अभी तक कोई पेमेंट नहीं। आवाज़ टेस्ट करने के लिए ऊपर कार्ड पर टैप करें।"
-        }
-    }
-
-    private fun updateAccessAndLiveUi(
-        newest: PaymentRecord?,
-        voiceLive: Boolean,
-        lang: String,
-        nowMs: Long
-    ) {
-        val listenerEnabled = isNotificationListenerEnabled()
-        val listenerRunning = listenerEnabled && isListenerServiceRunning()
-        val batteryIgnored = isIgnoringBatteryOptimizations()
-        val isEnglish = lang == "en"
-
-        tvLiveBadge.text = when {
-            !listenerEnabled -> if (isEnglish) "● Listener Off" else "● Listener बंद है"
-            !listenerRunning -> if (isEnglish) "● Reconnecting..." else "● रीकनेक्ट हो रहा है..."
-            voiceLive -> if (isEnglish) "● Voice Alert Live" else getString(R.string.voice_active_badge)
-            else -> if (isEnglish) "● Voice Paused" else "● आवाज़ अलर्ट बंद"
-        }
-        tvLiveBadge.alpha = if (listenerRunning && voiceLive) 1.0f else 0.65f
-
-        btnNotificationAccess.text = when {
-            !listenerEnabled -> if (isEnglish) "Enable Listener" else getString(R.string.set_listener_button)
-            !listenerRunning -> if (isEnglish) "Reconnect Service" else "सर्विस रीकनेक्ट करें"
-            !batteryIgnored -> if (isEnglish) "Allow Background" else "बैकग्राउंड चालू करें"
-            else -> if (isEnglish) "Listener Active" else "Listener चालू ✓"
-        }
-
-        tvLastStatus.text = when {
-            !listenerEnabled -> {
-                if (isEnglish) {
-                    "Enable Notification Access to hear live UPI alerts • Tap card to test voice"
-                } else {
-                    "लाइव UPI अलर्ट के लिए Notification Access चालू करें • टेस्ट के लिए कार्ड टैप करें"
-                }
-            }
-            !listenerRunning -> {
-                if (isEnglish) {
-                    "Service paused by phone — tap Reconnect or toggle Notification Access"
-                } else {
-                    "फ़ोन ने सर्विस रोक दी है — रीकनेक्ट करें या Notification Access बंद-चालू करें"
-                }
-            }
-            newest != null -> {
-                val time = PaymentVerifier.formatTime(newest.timestamp, nowMs)
-                val badge = if (newest.verified) {
-                    if (isEnglish) " • Verified" else " • वेरिफाइड"
-                } else {
-                    ""
-                }
-                "${newest.sender} (${newest.appName}) • $time$badge"
-            }
-            !voiceLive -> {
-                if (isEnglish) {
-                    "Voice alert is muted — turn LIVE on to speak payments"
-                } else {
-                    "आवाज़ अलर्ट बंद है — बोलने के लिए LIVE चालू करें"
-                }
-            }
-            else -> {
-                if (isEnglish) {
-                    "Waiting for payment — tap card to test voice"
-                } else {
-                    getString(R.string.waiting_payment_status)
-                }
-            }
-        }
-    }
-
-    private fun replayPayment(record: PaymentRecord) {
-        val hiText = PaymentVerifier.buildSpeechText(record, "hi")
-        val enText = PaymentVerifier.buildSpeechText(record, "en")
-        speakAnnouncement(hiText, enText, currentLang)
-    }
-
-    private fun speakAnnouncement(hiText: String, enText: String, lang: String) {
+    private fun speakAnnouncement(hiText: String, enText: String, settings: VoiceSettings) {
+        val langCode = if (settings.language == "English") "en" else "hi"
         if (isNotificationListenerEnabled() && isListenerServiceRunning()) {
             val intent = Intent(PaymentNotificationListener.ACTION_SPEAK_TEXT).apply {
                 setPackage(packageName)
                 putExtra(PaymentNotificationListener.EXTRA_SPEECH_HI, hiText)
                 putExtra(PaymentNotificationListener.EXTRA_SPEECH_EN, enText)
-                putExtra(PaymentNotificationListener.EXTRA_SPEECH_LANG, lang)
+                putExtra(PaymentNotificationListener.EXTRA_SPEECH_LANG, langCode)
             }
             sendBroadcast(intent)
         } else {
-            speakWithFallbackTts(hiText, enText, lang)
+            speakWithFallbackTts(hiText, enText, settings)
         }
     }
 
-    private fun speakWithFallbackTts(hiText: String, enText: String, lang: String) {
+    private fun speakWithFallbackTts(hiText: String, enText: String, settings: VoiceSettings) {
         synchronized(ttsLock) {
             val engine = fallbackTts
             if (fallbackTtsReady && engine != null) {
-                speakNowFallbackLocked(engine, hiText, enText, lang)
+                speakNowFallbackLocked(engine, hiText, enText, settings)
                 return
             }
 
-            pendingFallbackSpeech = Triple(hiText, enText, lang)
+            pendingFallbackSpeech = Triple(hiText, enText, settings)
             if (!fallbackTtsInitializing && fallbackTts == null) {
                 fallbackTtsInitializing = true
                 try {
@@ -490,10 +315,11 @@ class MainActivity : AppCompatActivity() {
                                 !isDestroyed
                             ) {
                                 readyEngine.setAudioAttributes(speechAudioAttributes)
-                                readyEngine.setSpeechRate(0.95f)
                                 readyEngine.setOnUtteranceProgressListener(
                                     object : UtteranceProgressListener() {
-                                        override fun onStart(utteranceId: String?) = Unit
+                                        override fun onStart(utteranceId: String?) {
+                                            runOnUiThread { uiAlertActive = true }
+                                        }
 
                                         override fun onDone(utteranceId: String?) {
                                             onFallbackUtteranceFinished(utteranceId)
@@ -537,9 +363,12 @@ class MainActivity : AppCompatActivity() {
         engine: TextToSpeech,
         hiText: String,
         enText: String,
-        lang: String
+        settings: VoiceSettings
     ) {
-        val effectiveText = if (lang == "hi") {
+        engine.setSpeechRate(settings.speed.coerceIn(0.7f, 1.5f))
+        engine.setPitch(settings.pitch.coerceIn(0.7f, 1.4f))
+
+        val effectiveText = if (settings.language != "English") {
             val status = engine.setLanguage(hindiLocale)
             if (status != TextToSpeech.LANG_MISSING_DATA &&
                 status != TextToSpeech.LANG_NOT_SUPPORTED
@@ -560,6 +389,7 @@ class MainActivity : AppCompatActivity() {
         val result = engine.speak(effectiveText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (result != TextToSpeech.SUCCESS) {
             activeFallbackUtteranceId = null
+            uiAlertActive = false
             abandonFallbackAudioFocusLocked()
         }
     }
@@ -568,6 +398,7 @@ class MainActivity : AppCompatActivity() {
         synchronized(ttsLock) {
             if (utteranceId != null && utteranceId == activeFallbackUtteranceId) {
                 activeFallbackUtteranceId = null
+                runOnUiThread { uiAlertActive = false }
                 abandonFallbackAudioFocusLocked()
             }
         }
@@ -627,6 +458,7 @@ class MainActivity : AppCompatActivity() {
         synchronized(ttsLock) {
             pendingFallbackSpeech = null
             activeFallbackUtteranceId = null
+            uiAlertActive = false
             try {
                 fallbackTts?.stop()
             } catch (_: Exception) {
@@ -645,6 +477,7 @@ class MainActivity : AppCompatActivity() {
     private fun shutdownFallbackTtsLocked() {
         pendingFallbackSpeech = null
         activeFallbackUtteranceId = null
+        uiAlertActive = false
         fallbackTtsReady = false
         fallbackTtsInitializing = false
         try {
@@ -655,24 +488,6 @@ class MainActivity : AppCompatActivity() {
         }
         fallbackTts = null
         abandonFallbackAudioFocusLocked()
-    }
-
-    private fun copyPaymentDetails(record: PaymentRecord) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        val isEnglish = currentLang == "en"
-        val copyValue = record.utr
-            ?: "${PaymentVerifier.formatRupees(record.amountPaise)} - ${record.sender} (${record.appName})"
-        val label = if (record.utr != null) "Payment UTR" else "Payment Details"
-        clipboard.setPrimaryClip(ClipData.newPlainText(label, copyValue))
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val message = if (record.utr != null) {
-                if (isEnglish) "UTR copied: ${record.utr}" else "UTR कॉपी हुआ: ${record.utr}"
-            } else {
-                if (isEnglish) "Payment details copied" else "पेमेंट विवरण कॉपी हुआ"
-            }
-            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        }
     }
 
     private fun showManagedDialog(dialog: AlertDialog) {
@@ -696,40 +511,12 @@ class MainActivity : AppCompatActivity() {
         activeDialog = null
     }
 
-    private fun confirmClearHistory() {
-        val isEnglish = currentLang == "en"
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if (isEnglish) "Clear Payment History?" else "पेमेंट हिस्ट्री साफ़ करें?")
-            .setMessage(
-                if (isEnglish) {
-                    "This will remove all saved payments and reset today's total."
-                } else {
-                    "इससे सभी सेव पेमेंट्स हट जाएँगे और आज की कुल कमाई ₹ 0 हो जाएगी।"
-                }
-            )
-            .setNegativeButton(if (isEnglish) "Cancel" else "रद्द करें", null)
-            .setPositiveButton(if (isEnglish) "Clear" else "साफ़ करें") { _, _ ->
-                if (ioExecutor.isShutdown) return@setPositiveButton
-                val appCtx = applicationContext
-                try {
-                    ioExecutor.execute {
-                        PaymentStore.clearPayments(appCtx)
-                        refreshDashboard()
-                    }
-                } catch (_: RejectedExecutionException) {
-                    // Activity destroying
-                }
-            }
-            .create()
-        showManagedDialog(dialog)
-    }
-
     private fun handleEnableListenerClick() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             openNotificationListenerSettings()
             return
         }
-        val isEnglish = currentLang == "en"
+        val isEnglish = currentLangCode == "en"
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (isEnglish) "Enable Notification Access" else "Notification Access चालू करें")
             .setMessage(
@@ -789,7 +576,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Settings.ACTION_SETTINGS))
             } catch (_: Exception) {
-                val msg = if (currentLang == "en") "Settings unavailable" else "सेटिंग्स उपलब्ध नहीं हैं"
+                val msg = if (currentLangCode == "en") "Settings unavailable" else "सेटिंग्स उपलब्ध नहीं हैं"
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             }
         }
